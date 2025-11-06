@@ -26,6 +26,16 @@ class ClockInUseCase(
         private const val TAG = "ClockInUseCase"
     }
 
+    // New: validate PIN without side-effects
+    suspend fun isValidPin(rawPin: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val pinHash = Person.hashPin(rawPin)
+            personRepository.getPersonByPinHash(pinHash) != null
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /**
      * Process a raw PIN entry. If person found: create CHECK_IN or CHECK_OUT depending
      * on the latest log, insert it and return Success.

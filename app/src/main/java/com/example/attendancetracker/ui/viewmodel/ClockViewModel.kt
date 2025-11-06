@@ -19,4 +19,11 @@ class ClockViewModel(private val clockInUseCase: ClockInUseCase) : ViewModel() {
             _lastResult.value = result
         }
     }
+
+    // New: pre-lookup to validate the PIN before opening camera
+    fun isValidPin(pin: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(clockInUseCase.isValidPin(pin))
+        }
+    }
 }

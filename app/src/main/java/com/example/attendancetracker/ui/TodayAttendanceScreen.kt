@@ -1,16 +1,16 @@
 package com.example.attendancetracker.ui
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowCircleDown
+import androidx.compose.material.icons.filled.ArrowCircleUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.attendancetracker.data.db.entities.ActionType
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
 import com.example.attendancetracker.data.repository.AttendanceLogRepository
@@ -75,17 +76,32 @@ fun TodayAttendanceScreen(context: Context, repository: AttendanceLogRepository)
 
 @Composable
 fun AttendanceRow(log: AttendanceLog) {
+    val ctx = LocalContext.current
+    val is24 = DateFormat.is24HourFormat(ctx)
+    val time = java.text.SimpleDateFormat(if (is24) "HH:mm" else "hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+
     Row(modifier = Modifier
         .fillMaxWidth()
         .padding(vertical = 8.dp)) {
-        Text(text = "Person:${log.personId}", modifier = Modifier.weight(1f))
-        Text(text = log.actionType.name)
-        Text(text = Date(log.timestamp).toString(), modifier = Modifier.padding(start = 8.dp))
+        // Action icon
+        val icon = when (log.actionType) {
+            ActionType.CHECK_IN -> Icons.Default.ArrowCircleDown
+            ActionType.CHECK_OUT -> Icons.Default.ArrowCircleUp
+            else -> Icons.Default.ArrowCircleDown
+        }
+        Icon(imageVector = icon, contentDescription = log.actionType.name, modifier = Modifier.size(24.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-        val ctx = LocalContext.current
-        val bmp = log.photoPath?.let { ImageUtils.loadBitmapFromPathOrUri(ctx, it) }
-        if (bmp != null) {
-            Image(bitmap = bmp.asImageBitmap(), contentDescription = "photo", modifier = Modifier.size(72.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = "Person: ${log.personId}")
+            Text(text = time, style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (!log.photoPath.isNullOrBlank()) {
+            val bmp = ImageUtils.loadBitmapFromPathOrUri(ctx, log.photoPath!!)
+            if (bmp != null) {
+                Image(bitmap = bmp.asImageBitmap(), contentDescription = "photo", modifier = Modifier.size(48.dp))
+            }
         }
     }
 }

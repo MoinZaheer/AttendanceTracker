@@ -17,13 +17,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.Preview
+import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.attendancetracker.util.ImageUtils
+import java.util.concurrent.TimeUnit
 
 @Composable
 fun CameraXComposable(
@@ -67,9 +66,13 @@ fun CameraXComposable(
         var imageCapture: ImageCapture? by remember { mutableStateOf(null) }
         var capturedAlready by remember { mutableStateOf(false) }
         var captureScheduled by remember { mutableStateOf(false) }
+        var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+        var cameraRef by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
 
         AndroidView(factory = { ctx ->
             val pv = PreviewView(ctx).apply {
+                // Use TextureView backend to reduce BufferQueue abandoned spam (esp. on emulator)
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -80,8 +83,11 @@ fun CameraXComposable(
             cameraProviderFuture.addListener({
                 try {
                     val cameraProvider = cameraProviderFuture.get()
+                    cameraProviderRef = cameraProvider
                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
-                    val icapture = ImageCapture.Builder().build()
+                    val icapture = ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .build()
                     imageCapture = icapture
                     cameraProvider.unbindAll()
 
@@ -94,12 +100,13 @@ fun CameraXComposable(
                         return@addListener
                     }
 
-                    cameraProvider.bindToLifecycle(
+                    val camera = cameraProvider.bindToLifecycle(
                         lifecycleOwner,
-                        androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         icapture
                     )
+                    cameraRef = camera
 
                     Log.d("CameraXComposable", "Camera bound and ready")
 
@@ -118,6 +125,16 @@ fun CameraXComposable(
                                 attempts++
                                 Log.d("CameraXComposable", "Auto-capture attempt $attempts")
                                 try {
+                                    // Trigger focus/metering at center before capture
+                                    try {
+                                        val factory = pv.meteringPointFactory
+                                        val point = factory.createPoint(pv.width / 2f, pv.height / 2f)
+                                        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                                            .setAutoCancelDuration(2, TimeUnit.SECONDS)
+                                            .build()
+                                        cameraRef?.cameraControl?.startFocusAndMetering(action)
+                                    } catch (_: Throwable) {}
+
                                     val file = ImageUtils.createTempImageFile(ctx)
                                     val outputOptions = ImageCapture.OutputFileOptions.Builder(file).build()
                                     icapture.takePicture(outputOptions, ContextCompat.getMainExecutor(ctx),
@@ -128,6 +145,8 @@ fun CameraXComposable(
                                                 Log.d("CameraXComposable", "Image saved to file: ${file.absolutePath}")
                                                 val saved = ImageUtils.saveToMediaStore(ctx, file)
                                                 Log.d("CameraXComposable", "Saved to MediaStore: $saved")
+                                                // Unbind immediately to release preview surface
+                                                cameraProviderRef?.unbindAll()
                                                 onImageSaved(saved ?: file.absolutePath)
                                             }
 
@@ -137,6 +156,7 @@ fun CameraXComposable(
                                                     handler.postDelayed(runnable, 500)
                                                 } else {
                                                     captureScheduled = false
+                                                    cameraProviderRef?.unbindAll()
                                                     onError(exception)
                                                 }
                                             }
@@ -147,6 +167,7 @@ fun CameraXComposable(
                                         handler.postDelayed(runnable, 500)
                                     } else {
                                         captureScheduled = false
+                                        cameraProviderRef?.unbindAll()
                                         onError(t)
                                     }
                                 }
@@ -166,6 +187,13 @@ fun CameraXComposable(
             .fillMaxWidth()
             .height(320.dp))
 
+        // Ensure we unbind camera when this composable leaves the composition
+        DisposableEffect(Unit) {
+            onDispose {
+                cameraProviderRef?.unbindAll()
+            }
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         // If not autoCapture, allow manual capture (also save to MediaStore)
@@ -180,14 +208,17 @@ fun CameraXComposable(
                             object : ImageCapture.OnImageSavedCallback {
                                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                                     val saved = ImageUtils.saveToMediaStore(context, file)
+                                    cameraProviderRef?.unbindAll()
                                     onImageSaved(saved ?: file.absolutePath)
                                 }
 
                                 override fun onError(exception: ImageCaptureException) {
+                                    cameraProviderRef?.unbindAll()
                                     onError(exception)
                                 }
                             })
                     } catch (t: Throwable) {
+                        cameraProviderRef?.unbindAll()
                         onError(t)
                     }
                 }) {
