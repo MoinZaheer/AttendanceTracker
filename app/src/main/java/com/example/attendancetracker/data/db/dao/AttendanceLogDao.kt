@@ -1,7 +1,8 @@
 package com.example.attendancetracker.data.db.dao
 
 import androidx.room.*
-import com.example.attendancetracker.data.db.entities.AttendanceLog import com.example.attendancetracker.data.db.entities.ActionType
+import com.example.attendancetracker.data.db.entities.AttendanceLog
+import com.example.attendancetracker.data.db.entities.ActionType
 import com.example.attendancetracker.data.db.entities.Converters
 import androidx.room.TypeConverters
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,9 @@ interface AttendanceLogDao {
 
     @Query("SELECT * FROM AttendanceLog WHERE logId = :id LIMIT 1")
     suspend fun getLogById(id: Long): AttendanceLog?
+
+    @Query("SELECT * FROM AttendanceLog WHERE logId = :id LIMIT 1")
+    fun getLogByIdFlow(id: Long): Flow<AttendanceLog?>
 
     @Query("SELECT * FROM AttendanceLog WHERE personId = :personId ORDER BY timestamp DESC")
     fun getLogsForPerson(personId: Long): Flow<List<AttendanceLog>>
@@ -30,6 +34,9 @@ interface AttendanceLogDao {
 
     @Query("SELECT * FROM AttendanceLog WHERE actionType = :actionType ORDER BY timestamp DESC")
     fun getLogsByAction(actionType: ActionType): Flow<List<AttendanceLog>>
+
+    @Query("SELECT COUNT(*) FROM AttendanceLog")
+    suspend fun getLogCount(): Int
 
     @Update
     suspend fun updateLog(log: AttendanceLog): Int

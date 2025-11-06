@@ -12,6 +12,10 @@ interface SessionDao {
     @Query("SELECT * FROM Session WHERE sessionId = :id")
     suspend fun getSessionById(id: Long): Session?
 
+    // Flow-based single-item observer
+    @Query("SELECT * FROM Session WHERE sessionId = :id")
+    fun getSessionByIdFlow(id: Long): Flow<Session?>
+
     @Query("SELECT * FROM Session WHERE name = :name LIMIT 1")
     suspend fun getSessionByName(name: String): Session?
 
@@ -20,6 +24,9 @@ interface SessionDao {
 
     @Query("SELECT * FROM Session WHERE facilitatorId = :facilitatorId")
     fun getSessionsByFacilitatorId(facilitatorId: Long): Flow<List<Session>>
+
+    @Query("SELECT COUNT(*) FROM Session")
+    suspend fun getSessionCount(): Int
 
     @Update
     suspend fun updateSession(session: Session): Int
