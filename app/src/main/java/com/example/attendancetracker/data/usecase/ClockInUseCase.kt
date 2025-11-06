@@ -1,5 +1,6 @@
 package com.example.attendancetracker.data.usecase
 
+import android.util.Log
 import com.example.attendancetracker.data.db.entities.ActionType
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.db.entities.Person
@@ -21,6 +22,10 @@ class ClockInUseCase(
     private val sessionRepository: SessionRepository? = null
 ) {
 
+    companion object {
+        private const val TAG = "ClockInUseCase"
+    }
+
     /**
      * Process a raw PIN entry. If person found: create CHECK_IN or CHECK_OUT depending
      * on the latest log, insert it and return Success.
@@ -29,12 +34,20 @@ class ClockInUseCase(
      */
     suspend fun processPin(rawPin: String, sessionId: Long? = null, photoPath: String? = null): ClockResult = withContext(Dispatchers.IO) {
         try {
+            Log.d(TAG, "processPin called for rawPin='$rawPin' photoPath='$photoPath' sessionId=$sessionId")
             val pinHash = Person.hashPin(rawPin)
+            Log.d(TAG, "Computed pinHash=$pinHash")
             val person = personRepository.getPersonByPinHash(pinHash)
-                ?: return@withContext ClockResult.PersonNotFound
+                ?: run {
+                    Log.d(TAG, "Person not found for pinHash")
+                    return@withContext ClockResult.PersonNotFound
+                }
+
+            Log.d(TAG, "Found person: id=${person.personId} name=${person.firstName} ${person.surName}")
 
             // Determine latest action to toggle
             val latest = attendanceLogRepository.getLatestLogForPerson(person.personId)
+            Log.d(TAG, "Latest log for person=${person.personId} is $latest")
             val nextAction = if (latest?.actionType == ActionType.CHECK_IN) ActionType.CHECK_OUT else ActionType.CHECK_IN
 
             val newLog = AttendanceLog(
@@ -47,9 +60,11 @@ class ClockInUseCase(
             )
 
             val insertedId = attendanceLogRepository.insert(newLog)
+            Log.d(TAG, "Inserted AttendanceLog id=$insertedId")
             val insertedLog = newLog.copy(logId = insertedId)
             return@withContext ClockResult.Success(insertedLog)
         } catch (t: Throwable) {
+            Log.e(TAG, "processPin failed", t)
             return@withContext ClockResult.Failure(t.message ?: "Unknown error")
         }
     }

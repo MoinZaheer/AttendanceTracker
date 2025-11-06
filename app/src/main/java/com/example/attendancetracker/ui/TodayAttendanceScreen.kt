@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
@@ -81,11 +82,10 @@ fun AttendanceRow(log: AttendanceLog) {
         Text(text = log.actionType.name)
         Text(text = Date(log.timestamp).toString(), modifier = Modifier.padding(start = 8.dp))
 
-        if (!log.photoPath.isNullOrBlank()) {
-            val bmp = ImageUtils.loadBitmapFromPathOrUri(LocalContext.current, log.photoPath!!)
-            if (bmp != null) {
-                Image(bitmap = bmp.asImageBitmap(), contentDescription = "photo", modifier = Modifier.size(72.dp))
-            }
+        val ctx = LocalContext.current
+        val bmp = log.photoPath?.let { ImageUtils.loadBitmapFromPathOrUri(ctx, it) }
+        if (bmp != null) {
+            Image(bitmap = bmp.asImageBitmap(), contentDescription = "photo", modifier = Modifier.size(72.dp))
         }
     }
 }

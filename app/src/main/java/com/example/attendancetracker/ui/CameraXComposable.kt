@@ -3,6 +3,8 @@ package com.example.attendancetracker.ui
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -22,9 +24,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.attendancetracker.util.ImageUtils
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
 
 @Composable
 fun CameraXComposable(
@@ -67,6 +66,7 @@ fun CameraXComposable(
 
         var imageCapture: ImageCapture? by remember { mutableStateOf(null) }
         var capturedAlready by remember { mutableStateOf(false) }
+        var captureScheduled by remember { mutableStateOf(false) }
 
         AndroidView(factory = { ctx ->
             val pv = PreviewView(ctx).apply {
@@ -84,8 +84,18 @@ fun CameraXComposable(
                     val icapture = ImageCapture.Builder().build()
                     imageCapture = icapture
                     cameraProvider.unbindAll()
+
+                    // Bind to a safe ComponentActivity lifecycle owner
+                    val lifecycleOwner = (activity as? ComponentActivity) ?: (ctx as? ComponentActivity)
+                    if (lifecycleOwner == null) {
+                        val ex = IllegalStateException("No ComponentActivity to bind CameraX lifecycle")
+                        Log.e("CameraXComposable", "bind failed", ex)
+                        onError(ex)
+                        return@addListener
+                    }
+
                     cameraProvider.bindToLifecycle(
-                        ctx as ComponentActivity,
+                        lifecycleOwner,
                         androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         icapture
@@ -93,33 +103,57 @@ fun CameraXComposable(
 
                     Log.d("CameraXComposable", "Camera bound and ready")
 
-                    // If autoCapture requested, schedule a one-shot capture on the preview view after a short delay
-                    if (autoCapture && !capturedAlready) {
-                        capturedAlready = true
-                        pv.postDelayed({
-                            Log.d("CameraXComposable", "Triggering auto-capture")
-                            try {
-                                val file = ImageUtils.createTempImageFile(ctx)
-                                val outputOptions = ImageCapture.OutputFileOptions.Builder(file).build()
-                                icapture.takePicture(outputOptions, ContextCompat.getMainExecutor(ctx),
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                            Log.d("CameraXComposable", "Image saved to file: ${file.absolutePath}")
-                                            val saved = ImageUtils.saveToMediaStore(ctx, file)
-                                            Log.d("CameraXComposable", "Saved to MediaStore: $saved")
-                                            onImageSaved(saved ?: file.absolutePath)
-                                        }
+                    // If autoCapture requested, attempt capture multiple times until success or max attempts
+                    if (autoCapture && !captureScheduled) {
+                        captureScheduled = true
+                        val handler = Handler(Looper.getMainLooper())
+                        var attempts = 0
+                        val maxAttempts = 5
 
-                                        override fun onError(exception: ImageCaptureException) {
-                                            Log.e("CameraXComposable", "Image capture error", exception)
-                                            onError(exception)
-                                        }
-                                    })
-                            } catch (t: Throwable) {
-                                Log.e("CameraXComposable", "Auto-capture failed", t)
-                                onError(t)
+                        var tryCapture: Runnable? = null
+                        tryCapture = object : Runnable {
+                            override fun run() {
+                                val runnable = tryCapture ?: return
+                                if (capturedAlready) return
+                                attempts++
+                                Log.d("CameraXComposable", "Auto-capture attempt $attempts")
+                                try {
+                                    val file = ImageUtils.createTempImageFile(ctx)
+                                    val outputOptions = ImageCapture.OutputFileOptions.Builder(file).build()
+                                    icapture.takePicture(outputOptions, ContextCompat.getMainExecutor(ctx),
+                                        object : ImageCapture.OnImageSavedCallback {
+                                            override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                                                capturedAlready = true
+                                                captureScheduled = false
+                                                Log.d("CameraXComposable", "Image saved to file: ${file.absolutePath}")
+                                                val saved = ImageUtils.saveToMediaStore(ctx, file)
+                                                Log.d("CameraXComposable", "Saved to MediaStore: $saved")
+                                                onImageSaved(saved ?: file.absolutePath)
+                                            }
+
+                                            override fun onError(exception: ImageCaptureException) {
+                                                Log.e("CameraXComposable", "capture error", exception)
+                                                if (attempts < maxAttempts) {
+                                                    handler.postDelayed(runnable, 500)
+                                                } else {
+                                                    captureScheduled = false
+                                                    onError(exception)
+                                                }
+                                            }
+                                        })
+                                } catch (t: Throwable) {
+                                    Log.e("CameraXComposable", "Auto-capture failed attempt", t)
+                                    if (attempts < maxAttempts) {
+                                        handler.postDelayed(runnable, 500)
+                                    } else {
+                                        captureScheduled = false
+                                        onError(t)
+                                    }
+                                }
                             }
-                        }, 700)
+                        }
+
+                        handler.postDelayed(tryCapture, 300)
                     }
 
                 } catch (e: Exception) {
