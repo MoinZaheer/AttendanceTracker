@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.example.attendancetracker.ui.viewmodel.ClockViewModel
 
 @Composable
-fun HomeScreen(viewModel: ClockViewModel) {
+fun HomeScreen(viewModel: ClockViewModel, onAdminClick: () -> Unit = {}) {
     val showPin = remember { mutableStateOf(false) }
     val desiredAction = remember { mutableStateOf<com.example.attendancetracker.data.db.entities.ActionType?>(null) }
 
@@ -58,7 +58,7 @@ fun HomeScreen(viewModel: ClockViewModel) {
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
-                onClick = { /* TODO: Admin entry (password dialog) */ },
+                onClick = onAdminClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)

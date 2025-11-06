@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 object CsvExporter {
-    private val DATE_FMT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+    private val DATE_FMT = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.UK)
 
     suspend fun exportLogsToCsv(context: Context, logs: List<AttendanceLog>, fileName: String = "attendance_export.csv"): String {
         // write to cache directory
@@ -34,4 +34,3 @@ object CsvExporter {
         return out
     }
 }
-

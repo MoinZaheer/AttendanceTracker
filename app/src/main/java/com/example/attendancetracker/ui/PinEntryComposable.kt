@@ -27,6 +27,7 @@ import com.example.attendancetracker.ui.viewmodel.ClockViewModel
 import com.example.attendancetracker.data.usecase.ClockResult
 import com.example.attendancetracker.util.ImageUtils
 import com.example.attendancetracker.data.db.entities.ActionType
+import com.example.attendancetracker.data.settings.AdminSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -42,6 +43,7 @@ fun PinEntryComposable(viewModel: ClockViewModel, desiredAction: ActionType? = n
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val adminSettings = remember { AdminSettings(context) }
 
     // Observe clock results and show a Snackbar + haptic feedback
     val result by viewModel.lastResult.collectAsState(null)
@@ -91,13 +93,13 @@ fun PinEntryComposable(viewModel: ClockViewModel, desiredAction: ActionType? = n
                     // Pre-lookup PIN: only open camera when valid
                     viewModel.isValidPin(trimmed) { valid ->
                         if (valid) {
-                            val hasCamera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                            val cameraEnabled = adminSettings.isCameraEnabled()
+                            val hasCameraPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                                     android.content.pm.PackageManager.PERMISSION_GRANTED
-                            if (hasCamera) {
+                            if (cameraEnabled && hasCameraPerm) {
                                 awaitingPin = trimmed
                                 showCamera = true
                             } else {
-                                // Permission not granted: fallback to submitting without photo
                                 viewModel.processPin(trimmed, null, null, desiredAction)
                             }
                         } else {
