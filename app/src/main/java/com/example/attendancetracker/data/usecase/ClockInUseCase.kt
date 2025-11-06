@@ -25,8 +25,9 @@ class ClockInUseCase(
      * Process a raw PIN entry. If person found: create CHECK_IN or CHECK_OUT depending
      * on the latest log, insert it and return Success.
      * sessionId is optional; pass null if not clocking against a session.
+     * photoPath is optional and will be attached to the AttendanceLog.
      */
-    suspend fun processPin(rawPin: String, sessionId: Long? = null): ClockResult = withContext(Dispatchers.IO) {
+    suspend fun processPin(rawPin: String, sessionId: Long? = null, photoPath: String? = null): ClockResult = withContext(Dispatchers.IO) {
         try {
             val pinHash = Person.hashPin(rawPin)
             val person = personRepository.getPersonByPinHash(pinHash)
@@ -40,7 +41,7 @@ class ClockInUseCase(
                 personId = person.personId,
                 actionType = nextAction,
                 timestamp = System.currentTimeMillis(),
-                photoPath = null,
+                photoPath = photoPath,
                 sessionId = sessionId,
                 notes = null
             )
@@ -53,4 +54,3 @@ class ClockInUseCase(
         }
     }
 }
-

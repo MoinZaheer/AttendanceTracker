@@ -1,11 +1,14 @@
 package com.example.attendancetracker.ui
 
+import android.graphics.BitmapFactory
 import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -15,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
@@ -76,5 +80,12 @@ fun AttendanceRow(log: AttendanceLog) {
         Text(text = "Person:${log.personId}", modifier = Modifier.weight(1f))
         Text(text = log.actionType.name)
         Text(text = Date(log.timestamp).toString(), modifier = Modifier.padding(start = 8.dp))
+
+        if (!log.photoPath.isNullOrBlank()) {
+            val bmp = BitmapFactory.decodeFile(log.photoPath)
+            if (bmp != null) {
+                Image(bitmap = bmp.asImageBitmap(), contentDescription = "photo", modifier = Modifier.size(72.dp))
+            }
+        }
     }
 }

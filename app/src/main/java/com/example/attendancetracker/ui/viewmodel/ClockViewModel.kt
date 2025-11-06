@@ -13,11 +13,10 @@ class ClockViewModel(private val clockInUseCase: ClockInUseCase) : ViewModel() {
     private val _lastResult = MutableStateFlow<Any?>(null)
     val lastResult: StateFlow<Any?> = _lastResult.asStateFlow()
 
-    fun processPin(pin: String, sessionId: Long? = null) {
+    fun processPin(pin: String, photoPath: String? = null, sessionId: Long? = null) {
         viewModelScope.launch {
-            val result = clockInUseCase.processPin(pin, sessionId)
+            val result = clockInUseCase.processPin(pin, sessionId, photoPath)
             _lastResult.value = result
         }
     }
 }
-
