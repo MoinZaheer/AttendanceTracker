@@ -46,4 +46,7 @@ interface AttendanceLogDao {
 
     @Query("DELETE FROM AttendanceLog WHERE logId = :id")
     suspend fun deleteLogById(id: Long): Int
+
+    @Query("SELECT * FROM AttendanceLog WHERE timestamp BETWEEN :startMillis AND :endMillis ORDER BY timestamp DESC")
+    suspend fun getLogsByDateRange(startMillis: Long, endMillis: Long): List<AttendanceLog>
 }

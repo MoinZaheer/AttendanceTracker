@@ -30,4 +30,8 @@ class AttendanceLogRepository(private val dao: AttendanceLogDao) {
     suspend fun deleteById(id: Long): Int = dao.deleteLogById(id)
 
     suspend fun count(): Int = dao.getLogCount()
+
+    // Added: wrapper for date range queries
+    suspend fun getLogsByDateRange(startMillis: Long, endMillis: Long): List<AttendanceLog> =
+        dao.getLogsByDateRange(startMillis, endMillis)
 }
