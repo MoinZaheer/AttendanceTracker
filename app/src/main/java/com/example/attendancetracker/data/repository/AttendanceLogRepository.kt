@@ -34,4 +34,11 @@ class AttendanceLogRepository(private val dao: AttendanceLogDao) {
     // Added: wrapper for date range queries
     suspend fun getLogsByDateRange(startMillis: Long, endMillis: Long): List<AttendanceLog> =
         dao.getLogsByDateRange(startMillis, endMillis)
+
+    suspend fun getLogsFiltered(
+        startMillis: Long,
+        endMillis: Long,
+        personId: Long?,
+        role: String?
+    ): List<AttendanceLog> = dao.getLogsFiltered(startMillis, endMillis, personId, role)
 }

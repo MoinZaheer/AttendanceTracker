@@ -49,4 +49,21 @@ interface AttendanceLogDao {
 
     @Query("SELECT * FROM AttendanceLog WHERE timestamp BETWEEN :startMillis AND :endMillis ORDER BY timestamp DESC")
     suspend fun getLogsByDateRange(startMillis: Long, endMillis: Long): List<AttendanceLog>
+
+    @Query(
+        """
+        SELECT l.* FROM AttendanceLog l
+        JOIN Person p ON p.personId = l.personId
+        WHERE l.timestamp BETWEEN :startMillis AND :endMillis
+          AND (:personId IS NULL OR l.personId = :personId)
+          AND (:role IS NULL OR p.role = :role)
+        ORDER BY l.timestamp DESC
+        """
+    )
+    suspend fun getLogsFiltered(
+        startMillis: Long,
+        endMillis: Long,
+        personId: Long?,
+        role: String?
+    ): List<AttendanceLog>
 }

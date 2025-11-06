@@ -71,6 +71,9 @@ dependencies {
     // Exif support for orientation handling
     implementation("androidx.exifinterface:exifinterface:1.3.6")
 
+    // DataStore Preferences
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
