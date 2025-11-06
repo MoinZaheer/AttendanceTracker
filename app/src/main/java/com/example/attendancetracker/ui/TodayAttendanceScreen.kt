@@ -1,6 +1,5 @@
 package com.example.attendancetracker.ui
 
-import android.graphics.BitmapFactory
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
 import com.example.attendancetracker.data.repository.AttendanceLogRepository
+import com.example.attendancetracker.util.ImageUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,7 +82,7 @@ fun AttendanceRow(log: AttendanceLog) {
         Text(text = Date(log.timestamp).toString(), modifier = Modifier.padding(start = 8.dp))
 
         if (!log.photoPath.isNullOrBlank()) {
-            val bmp = BitmapFactory.decodeFile(log.photoPath)
+            val bmp = ImageUtils.loadBitmapFromPathOrUri(LocalContext.current, log.photoPath!!)
             if (bmp != null) {
                 Image(bitmap = bmp.asImageBitmap(), contentDescription = "photo", modifier = Modifier.size(72.dp))
             }
