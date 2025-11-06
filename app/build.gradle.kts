@@ -6,6 +6,10 @@ plugins {
     id("kotlin-kapt") // for Room
 }
 
+kapt {
+    correctErrorTypes = true
+}
+
 android {
     namespace = "com.example.attendancetracker"
     compileSdk = 35
@@ -73,6 +77,12 @@ dependencies {
 
     // DataStore Preferences
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+
+    // SplashScreen
+    implementation("androidx.core:core-splashscreen:1.0.1")
+
+    // Navigation
+    implementation("androidx.navigation:navigation-compose:2.8.3")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

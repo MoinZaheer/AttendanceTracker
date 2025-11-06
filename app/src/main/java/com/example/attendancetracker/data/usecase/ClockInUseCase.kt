@@ -37,14 +37,18 @@ class ClockInUseCase(
     }
 
     /**
-     * Process a raw PIN entry. If person found: create CHECK_IN or CHECK_OUT depending
-     * on the latest log, insert it and return Success.
-     * sessionId is optional; pass null if not clocking against a session.
-     * photoPath is optional and will be attached to the AttendanceLog.
+     * Process a raw PIN entry.
+     * - If desiredAction != null, enforce that action (fail if already in that state or invalid sequence)
+     * - Else, toggle based on latest log
      */
-    suspend fun processPin(rawPin: String, sessionId: Long? = null, photoPath: String? = null): ClockResult = withContext(Dispatchers.IO) {
+    suspend fun processPin(
+        rawPin: String,
+        desiredAction: ActionType? = null,
+        sessionId: Long? = null,
+        photoPath: String? = null
+    ): ClockResult = withContext(Dispatchers.IO) {
         try {
-            Log.d(TAG, "processPin called for rawPin='$rawPin' photoPath='$photoPath' sessionId=$sessionId")
+            Log.d(TAG, "processPin called for rawPin='$rawPin' desiredAction=$desiredAction photoPath='$photoPath' sessionId=$sessionId")
             val pinHash = Person.hashPin(rawPin)
             Log.d(TAG, "Computed pinHash=$pinHash")
             val person = personRepository.getPersonByPinHash(pinHash)
@@ -55,10 +59,32 @@ class ClockInUseCase(
 
             Log.d(TAG, "Found person: id=${person.personId} name=${person.firstName} ${person.surName}")
 
-            // Determine latest action to toggle
             val latest = attendanceLogRepository.getLatestLogForPerson(person.personId)
             Log.d(TAG, "Latest log for person=${person.personId} is $latest")
-            val nextAction = if (latest?.actionType == ActionType.CHECK_IN) ActionType.CHECK_OUT else ActionType.CHECK_IN
+
+            val nextAction = if (desiredAction != null) desiredAction else {
+                if (latest?.actionType == ActionType.CHECK_IN) ActionType.CHECK_OUT else ActionType.CHECK_IN
+            }
+
+            // Enforce when user explicitly chose an action
+            if (desiredAction != null) {
+                when (desiredAction) {
+                    ActionType.CHECK_IN -> {
+                        if (latest?.actionType == ActionType.CHECK_IN) {
+                            return@withContext ClockResult.Failure("Already clocked in!")
+                        }
+                    }
+                    ActionType.CHECK_OUT -> {
+                        if (latest == null) {
+                            return@withContext ClockResult.Failure("Not clocked in yet")
+                        }
+                        if (latest.actionType == ActionType.CHECK_OUT) {
+                            return@withContext ClockResult.Failure("Already clocked out!")
+                        }
+                    }
+                    else -> { /* no-op for future actions */ }
+                }
+            }
 
             val newLog = AttendanceLog(
                 personId = person.personId,

@@ -26,11 +26,12 @@ import androidx.core.content.ContextCompat
 import com.example.attendancetracker.ui.viewmodel.ClockViewModel
 import com.example.attendancetracker.data.usecase.ClockResult
 import com.example.attendancetracker.util.ImageUtils
+import com.example.attendancetracker.data.db.entities.ActionType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun PinEntryComposable(viewModel: ClockViewModel) {
+fun PinEntryComposable(viewModel: ClockViewModel, desiredAction: ActionType? = null) {
     var pin by remember { mutableStateOf("") }
     var showCamera by remember { mutableStateOf(false) }
     var awaitingPin by remember { mutableStateOf<String?>(null) }
@@ -45,7 +46,8 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
     // Observe clock results and show a Snackbar + haptic feedback
     val result by viewModel.lastResult.collectAsState(null)
     LaunchedEffect(result) {
-        when (val r = result) {
+        val r = result ?: return@LaunchedEffect
+        when (r) {
             is ClockResult.Success -> {
                 val withPhoto = if (!r.log.photoPath.isNullOrBlank()) "with photo" else "without photo"
                 val what = when (r.log.actionType.name) {
@@ -64,8 +66,9 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 scope.launch { snackbarHostState.showSnackbar(r.reason) }
             }
-            else -> {}
         }
+        // clear so we don't re-handle the same result
+        viewModel.clearLastResult()
     }
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { paddingValues ->
@@ -95,7 +98,7 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
                                 showCamera = true
                             } else {
                                 // Permission not granted: fallback to submitting without photo
-                                viewModel.processPin(trimmed, null)
+                                viewModel.processPin(trimmed, null, null, desiredAction)
                             }
                         } else {
                             scope.launch { snackbarHostState.showSnackbar("Invalid PIN") }
@@ -120,7 +123,7 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
                         if (showCamera && awaitingPin != null) {
                             // fallback: submit without photo
                             awaitingPin?.let { p ->
-                                viewModel.processPin(p, null)
+                                viewModel.processPin(p, null, null, desiredAction)
                                 awaitingPin = null
                             }
                             showCamera = false
@@ -131,14 +134,14 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
                 CameraXComposable(onImageSaved = { path ->
                     // Immediately submit attendance with the captured photo if a PIN is awaiting
                     awaitingPin?.let { p ->
-                        viewModel.processPin(p, path)
+                        viewModel.processPin(p, path, null, desiredAction)
                         awaitingPin = null
                     }
                     showCamera = false
                 }, onError = { _ ->
                     // On error, fallback to submit without photo
                     awaitingPin?.let { p ->
-                        viewModel.processPin(p, null)
+                        viewModel.processPin(p, null, null, desiredAction)
                         awaitingPin = null
                     }
                     showCamera = false
@@ -156,7 +159,7 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
                     Button(onClick = {
                         // Use photo and submit attendance
                         awaitingPin?.let { p ->
-                            viewModel.processPin(p, capturedPath)
+                            viewModel.processPin(p, capturedPath, null, desiredAction)
                             awaitingPin = null
                         }
                         capturedPath = null
@@ -177,7 +180,7 @@ fun PinEntryComposable(viewModel: ClockViewModel) {
                     Button(onClick = {
                         // Cancel: submit without photo
                         awaitingPin?.let { p ->
-                            viewModel.processPin(p, null)
+                            viewModel.processPin(p, null, null, desiredAction)
                             awaitingPin = null
                         }
                         capturedPath = null
