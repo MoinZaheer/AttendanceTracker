@@ -2,7 +2,6 @@
 package com.example.attendancetracker.ui.admin
 
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,7 +22,6 @@ import kotlinx.coroutines.launch
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun LogsScreen() {
     val context = LocalContext.current
@@ -41,6 +39,8 @@ fun LogsScreen() {
     var selectedRole by remember { mutableStateOf<String?>(null) }
     var fromDate by remember { mutableStateOf<LocalDate?>(null) }
     var toDate by remember { mutableStateOf<LocalDate?>(null) }
+    var fromText by remember { mutableStateOf("") }
+    var toText by remember { mutableStateOf("") }
     var selectedAction by remember { mutableStateOf<com.example.attendancetracker.data.db.entities.ActionType?>(null) }
 
     var logs by remember { mutableStateOf<List<AttendanceLog>>(emptyList()) }
@@ -84,8 +84,25 @@ fun LogsScreen() {
                         }, modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        LocalDateField(value = fromDate, onValueChange = { fromDate = it }, modifier = Modifier.weight(1f), label = "From")
-                        LocalDateField(value = toDate, onValueChange = { toDate = it }, modifier = Modifier.weight(1f), label = "To")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            LocalDateField(value = fromDate, onValueChange = { fromDate = it }, modifier = Modifier.weight(1f), label = "From")
+                            LocalDateField(value = toDate, onValueChange = { toDate = it }, modifier = Modifier.weight(1f), label = "To")
+                        } else {
+                            OutlinedTextField(
+                                value = fromText,
+                                onValueChange = { t -> fromText = t; fromDate = DateUtils.parseLocalDate(t) },
+                                label = { Text("From (dd/MM/yyyy)") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = toText,
+                                onValueChange = { t -> toText = t; toDate = DateUtils.parseLocalDate(t) },
+                                label = { Text("To (dd/MM/yyyy)") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AssistChip(onClick = { selectedRange = "TODAY" }, label = { Text("Today") })
@@ -93,7 +110,7 @@ fun LogsScreen() {
                         AssistChip(onClick = { selectedRange = "30D" }, label = { Text("30 days") })
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = {
-                            selectedPersonId = null; selectedRole = null; selectedAction = null; fromDate = null; toDate = null; selectedRange = "TODAY"
+                            selectedPersonId = null; selectedRole = null; selectedAction = null; fromDate = null; toDate = null; selectedRange = "TODAY"; fromText = ""; toText = ""
                         }) { Text("Clear filters") }
                         Button(onClick = {
                             scope.launch {

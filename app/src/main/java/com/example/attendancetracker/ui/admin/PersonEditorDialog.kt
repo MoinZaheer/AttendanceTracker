@@ -1,7 +1,6 @@
 package com.example.attendancetracker.ui.admin
 
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,9 +13,9 @@ import com.example.attendancetracker.data.db.entities.Status
 import com.example.attendancetracker.ui.components.LocalDateField
 import com.example.attendancetracker.ui.components.RoleDropdown
 import com.example.attendancetracker.ui.components.StatusRadioGroup
+import com.example.attendancetracker.util.DateUtils
 import java.time.LocalDate
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun PersonEditorDialog(
     initial: Person?,
@@ -54,6 +53,8 @@ fun PersonEditorDialog(
                 onDelete = onDelete,
                 onDismiss = onDismiss,
                 onChangePinClick = { showChangePin = true },
+                pin = pin,
+                onPinChange = { v -> pin = v.filter { it.isDigit() }.take(4) },
                 onSave = {
                     if (first.isBlank() || sur.isBlank()) return@PersonEditorContent
                     onSave(first.trim(), sur.trim(), dob, role, status, if (initial == null) pin else null)
@@ -71,7 +72,6 @@ fun PersonEditorDialog(
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 private fun PersonEditorContent(
     first: String,
@@ -88,9 +88,11 @@ private fun PersonEditorContent(
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
     onChangePinClick: (() -> Unit)? = null,
+    pin: String,
+    onPinChange: (String) -> Unit,
     onSave: () -> Unit
 ) {
-    var pin by rememberSaveable { mutableStateOf("") }
+    var dobText by rememberSaveable { mutableStateOf(DateUtils.formatLocalDate(dob)) }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         OutlinedTextField(
@@ -109,11 +111,24 @@ private fun PersonEditorContent(
         )
         RoleDropdown(value = role, onValueChange = onRoleChange, modifier = Modifier.fillMaxWidth())
         StatusRadioGroup(value = status, onValueChange = onStatusChange)
-        LocalDateField(value = dob, onValueChange = onDobChange, modifier = Modifier.fillMaxWidth(), label = "Date of birth")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            LocalDateField(value = dob, onValueChange = { v -> onDobChange(v) }, modifier = Modifier.fillMaxWidth(), label = "Date of birth")
+        } else {
+            OutlinedTextField(
+                value = dobText,
+                onValueChange = { t ->
+                    dobText = t
+                    onDobChange(DateUtils.parseLocalDate(t))
+                },
+                label = { Text("Date of birth (dd/MM/yyyy)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
         if (onResetPin == null && onDelete == null) { // new person => ask for PIN
             OutlinedTextField(
                 value = pin,
-                onValueChange = { v -> pin = v.filter { it.isDigit() }.take(4) },
+                onValueChange = onPinChange,
                 label = { Text("PIN (4 digits)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true

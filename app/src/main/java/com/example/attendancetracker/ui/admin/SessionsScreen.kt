@@ -35,6 +35,10 @@ fun SessionsScreen() {
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sessions (${sessions.size})", style = MaterialTheme.typography.titleMedium)
+                val facCounts = sessions.filter { it.facilitatorId != null }.groupingBy { it.facilitatorId }.eachCount()
+                if (facCounts.isNotEmpty()) {
+                    Text("Facilitators: ${facCounts.size}", style = MaterialTheme.typography.bodySmall)
+                }
                 Button(onClick = { editingSession = null; showDialog = true }) { Text("Add") }
             }
             Spacer(Modifier.height(8.dp))

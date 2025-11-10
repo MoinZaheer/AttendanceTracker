@@ -36,16 +36,20 @@ fun PersonsScreen() {
     val snackbar = remember { SnackbarHostState() }
     var stagedDeleted by remember { mutableStateOf<Person?>(null) }
     var showUndoPinDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
 
-    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
+    Scaffold(snackbarHost = { com.example.attendancetracker.ui.components.AppSnackbarHost(hostState = snackbar) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+            OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search persons") }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Persons (${persons.size})", style = MaterialTheme.typography.titleMedium)
                 Button(onClick = { editingPerson = null; showDialog = true }) { Text("Add") }
             }
             Spacer(Modifier.height(8.dp))
+            val filtered = persons.filter { (it.firstName + " " + it.surName).contains(query, ignoreCase = true) }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(persons, key = { it.personId }) { p ->
+                items(filtered, key = { it.personId }) { p ->
                     PersonRow(
                         person = p,
                         onEdit = { editingPerson = p; showDialog = true },
