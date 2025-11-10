@@ -7,11 +7,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.attendancetracker.AttendanceApplication
-import com.example.attendancetracker.ui.HomeScreen
+import com.example.attendancetracker.ui.home.HomeScreen as NewHomeScreen
 import com.example.attendancetracker.ui.TodayAttendanceScreen
 import com.example.attendancetracker.ui.admin.AdminPanelScreen
 import com.example.attendancetracker.ui.admin.AdminLoginScreen
 import com.example.attendancetracker.ui.admin.AdminSetupScreen
+import com.example.attendancetracker.ui.admin.PersonsScreen
+
+import com.example.attendancetracker.ui.admin.SessionsScreen
 import com.example.attendancetracker.ui.viewmodel.ClockViewModel
 import com.example.attendancetracker.data.settings.AdminSettings
 
@@ -22,6 +25,8 @@ object Routes {
     const val ADMIN_LOGIN = "admin_login"
     const val ADMIN_SETUP = "admin_setup"
     const val ADMIN = "admin"
+    const val PERSONS = "admin_persons"
+    const val SESSIONS = "admin_sessions"
 }
 
 @Composable
@@ -32,7 +37,12 @@ fun AppNavHost(
     val app = (LocalContext.current.applicationContext as AttendanceApplication)
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            HomeScreen(viewModel, onAdminClick = { navController.navigate(Routes.ADMIN_ENTRY) })
+            NewHomeScreen(
+                onOpenAdmin = { navController.navigate(Routes.ADMIN_ENTRY) },
+                onViewPersons = { navController.navigate(Routes.PERSONS) },
+                onViewSessions = { navController.navigate(Routes.SESSIONS) },
+                onViewLogs = { navController.navigate(Routes.TODAY) }
+            )
         }
         composable(Routes.TODAY) {
             TodayAttendanceScreen(LocalContext.current, app.attendanceLogRepository)
@@ -75,5 +85,7 @@ fun AppNavHost(
         composable(Routes.ADMIN) {
             AdminPanelScreen()
         }
+        composable(Routes.PERSONS) { PersonsScreen() }
+        composable(Routes.SESSIONS) { SessionsScreen() }
     }
 }

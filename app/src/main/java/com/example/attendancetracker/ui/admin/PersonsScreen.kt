@@ -6,6 +6,8 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,7 +25,10 @@ import kotlinx.coroutines.launch
 @RequiresApi(Build.VERSION_CODES.O)
 @Suppress("UNUSED_VALUE")
 @Composable
-fun PersonsScreen() {
+fun PersonsScreen(
+    showAppBar: Boolean = false,
+    onBack: () -> Unit = {}
+) {
     val app = LocalContext.current.applicationContext as AttendanceApplication
     val repo = app.personRepository
     val scope = rememberCoroutineScope()
@@ -38,7 +43,12 @@ fun PersonsScreen() {
     var showUndoPinDialog by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
-    Scaffold(snackbarHost = { com.example.attendancetracker.ui.components.AppSnackbarHost(hostState = snackbar) }) { padding ->
+    Scaffold(
+        topBar = if (showAppBar) {
+            { TopAppBar(title = { Text("Persons") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } }) }
+        } else null,
+        snackbarHost = { com.example.attendancetracker.ui.components.AppSnackbarHost(hostState = snackbar) }
+    ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search persons") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
@@ -74,12 +84,12 @@ fun PersonsScreen() {
                     if (editingPerson == null) {
                         if (rawPin == null) return@launch
                         val res = repo.createPerson(f, s, d, r, st, rawPin)
-                        if (res.isSuccess) snackbar.showSnackbar("Person saved")
-                        else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to create person")
+                        if (res.isSuccess) snackbar.showSnackbar("success: Person saved")
+                        else snackbar.showSnackbar("error: ${res.exceptionOrNull()?.message ?: "Failed to create person"}")
                     } else {
                         val res = repo.updatePersonDetails(editingPerson!!, f, s, d, r, st)
-                        if (res.isSuccess) snackbar.showSnackbar("Person updated")
-                        else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to update person")
+                        if (res.isSuccess) snackbar.showSnackbar("success: Person updated")
+                        else snackbar.showSnackbar("error: ${res.exceptionOrNull()?.message ?: "Failed to update person"}")
                     }
                     showDialog = false
                 }
@@ -88,8 +98,8 @@ fun PersonsScreen() {
                 { newPin ->
                     scope.launch {
                         val res = repo.updatePinSafe(editingPerson!!.personId, newPin)
-                        if (res.isSuccess) snackbar.showSnackbar("PIN updated")
-                        else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to change PIN")
+                        if (res.isSuccess) snackbar.showSnackbar("success: PIN updated")
+                        else snackbar.showSnackbar("error: ${res.exceptionOrNull()?.message ?: "Failed to change PIN"}")
                     }
                 }
             } else null,
@@ -159,8 +169,8 @@ fun PersonsScreen() {
                         status = stagedDeleted!!.status,
                         rawPin = newPin
                     )
-                    if (res.isSuccess) snackbar.showSnackbar("Restored ${stagedDeleted!!.firstName}")
-                    else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to restore person")
+                    if (res.isSuccess) snackbar.showSnackbar("success: Restored ${stagedDeleted!!.firstName}")
+                    else snackbar.showSnackbar("error: ${res.exceptionOrNull()?.message ?: "Failed to restore person"}")
                     showUndoPinDialog = false
                     stagedDeleted = null
                 }

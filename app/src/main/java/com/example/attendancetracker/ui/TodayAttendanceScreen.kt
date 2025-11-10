@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.attendancetracker.AttendanceApplication
 import com.example.attendancetracker.data.db.entities.ActionType
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
@@ -51,13 +52,16 @@ fun TodayAttendanceScreen(context: Context, repository: AttendanceLogRepository)
 
     val todays = logsState.filter { it.timestamp in todayStart..todayEnd }
 
+    val app = LocalContext.current.applicationContext as AttendanceApplication
+    val persons by app.personRepository.observeAllPersons().collectAsState(initial = emptyList())
+
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(),) {
             Text(text = "Today's Attendance", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             Button(onClick = {
                 // export CSV on background coroutine
                 CoroutineScope(Dispatchers.IO).launch {
-                    val path = CsvExporter.exportLogsToCsv(context, todays)
+                    val path = CsvExporter.exportLogsToCsv(context, todays, persons = persons.associateBy { it.personId })
                     // For now we just log path; in production we'd expose a share/save flow
                     println("Exported CSV to: $path")
                 }

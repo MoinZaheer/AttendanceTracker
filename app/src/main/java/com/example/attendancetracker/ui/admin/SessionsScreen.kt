@@ -13,10 +13,16 @@ import com.example.attendancetracker.data.db.entities.Session
 import com.example.attendancetracker.data.db.entities.Person
 import com.example.attendancetracker.data.db.entities.Status
 import com.example.attendancetracker.data.db.entities.Role
+import com.example.attendancetracker.data.settings.AdminSettings
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 
 @Composable
-fun SessionsScreen() {
+fun SessionsScreen(
+    showAppBar: Boolean = false,
+    onBack: () -> Unit = {}
+) {
     val context = LocalContext.current
     val app = context.applicationContext as AttendanceApplication
     val sessionRepo = app.sessionRepository
@@ -30,8 +36,13 @@ fun SessionsScreen() {
     var editingSession by remember { mutableStateOf<Session?>(null) }
     var pendingDelete by remember { mutableStateOf<Session?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val adminSettings = remember { AdminSettings(context) }
+    var activeSessionId by remember { mutableStateOf(adminSettings.getActiveSessionId()) }
 
-    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
+    Scaffold(
+        topBar = if (showAppBar) { { TopAppBar(title = { Text("Sessions") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } }) } } else null,
+        snackbarHost = { com.example.attendancetracker.ui.components.AppSnackbarHost(hostState = snackbar) }
+    ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sessions (${sessions.size})", style = MaterialTheme.typography.titleMedium)
@@ -48,7 +59,18 @@ fun SessionsScreen() {
                         session = s,
                         facilitator = persons.find { it.personId == s.facilitatorId },
                         onEdit = { editingSession = s; showDialog = true },
-                        onDelete = { pendingDelete = s }
+                        onDelete = { pendingDelete = s },
+                        isActive = activeSessionId == s.sessionId,
+                        onSetActive = {
+                            activeSessionId = s.sessionId
+                            adminSettings.setActiveSessionId(s.sessionId)
+                            scope.launch { snackbar.showSnackbar("Set '${s.name}' as active session") }
+                        },
+                        onClearActive = {
+                            activeSessionId = null
+                            adminSettings.clearActiveSession()
+                            scope.launch { snackbar.showSnackbar("Cleared active session") }
+                        }
                     )
                 }
             }
@@ -97,7 +119,15 @@ fun SessionsScreen() {
 }
 
 @Composable
-private fun SessionRow(session: Session, facilitator: Person?, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun SessionRow(
+    session: Session,
+    facilitator: Person?,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    isActive: Boolean = false,
+    onSetActive: () -> Unit = {},
+    onClearActive: () -> Unit = {}
+) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(session.name, style = MaterialTheme.typography.titleMedium)
         Text(session.description, style = MaterialTheme.typography.bodySmall)
@@ -105,9 +135,14 @@ private fun SessionRow(session: Session, facilitator: Person?, onEdit: () -> Uni
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onEdit) { Text("Edit") }
             OutlinedButton(onClick = onDelete) { Text("Delete") }
+            if (isActive) {
+                OutlinedButton(onClick = onClearActive) { Text("Active ✓ (Clear)") }
+            } else {
+                Button(onClick = onSetActive) { Text("Set Active") }
+            }
         }
     }
-    Divider()
+    HorizontalDivider()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

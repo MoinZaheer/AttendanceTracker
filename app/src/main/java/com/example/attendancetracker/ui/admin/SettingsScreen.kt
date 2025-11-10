@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.attendancetracker.ui.components.AppSnackbarHost
 import com.example.attendancetracker.data.settings.AdminSettings
 import kotlinx.coroutines.launch
 
@@ -22,7 +23,10 @@ fun SettingsScreen() {
 
     var cameraEnabled by remember { mutableStateOf(settings.isCameraEnabled()) }
 
-    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
+    val adminSettings = settings
+    val activeSessionId = remember { mutableStateOf(adminSettings.getActiveSessionId()) }
+
+    Scaffold(snackbarHost = { AppSnackbarHost(hostState = snackbar) }) { padding ->
         Column(modifier = Modifier.padding(padding).padding(16.dp)) {
             Text("Security")
             Spacer(Modifier.height(8.dp))
@@ -65,7 +69,18 @@ fun SettingsScreen() {
                     settings.setCameraEnabled(it)
                 })
             }
+            Spacer(Modifier.height(24.dp))
+            Text("Active Session")
+            if (activeSessionId.value != null) {
+                Text("Active session ID: ${activeSessionId.value}")
+                OutlinedButton(onClick = {
+                    adminSettings.clearActiveSession()
+                    activeSessionId.value = null
+                    scope.launch { snackbar.showSnackbar("Cleared active session") }
+                }) { Text("Clear Active Session") }
+            } else {
+                Text("No active session selected")
+            }
         }
     }
 }
-

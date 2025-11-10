@@ -30,6 +30,17 @@ class AdminSettings(private val context: Context) {
         prefs.edit().putBoolean(KEY_CAMERA_ENABLED, enabled).apply()
     }
 
+    fun getActiveSessionId(): Long? {
+        val v = prefs.getLong(KEY_ACTIVE_SESSION_ID, -1L)
+        return if (v <= 0L) null else v
+    }
+
+    fun setActiveSessionId(sessionId: Long?) {
+        prefs.edit().putLong(KEY_ACTIVE_SESSION_ID, sessionId ?: -1L).apply()
+    }
+
+    fun clearActiveSession() = setActiveSessionId(null)
+
     private fun sha256(input: String): String {
         val md = MessageDigest.getInstance("SHA-256")
         val bytes = md.digest(input.toByteArray())
@@ -39,5 +50,6 @@ class AdminSettings(private val context: Context) {
     companion object Keys {
         private const val KEY_ADMIN_PASSWORD_HASH = "admin_password_hash"
         private const val KEY_CAMERA_ENABLED = "camera_enabled"
+        private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
     }
 }
