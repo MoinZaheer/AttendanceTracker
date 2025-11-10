@@ -12,6 +12,7 @@ import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.*
+import java.util.Locale
 
 object ImageUtils {
 
@@ -75,7 +76,7 @@ object ImageUtils {
 
     fun createTempImageFile(context: Context): File {
         val outputDir = File(context.filesDir, "pictures").apply { if (!exists()) mkdirs() }
-        val name = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val name = SimpleDateFormat("ddMMyyyy_HHmmss", Locale.UK).format(Date())
         return File(outputDir, "IMG_${name}.jpg")
     }
 

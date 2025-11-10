@@ -1,7 +1,6 @@
 package com.example.attendancetracker.ui
 
 import android.content.Context
-import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +23,7 @@ import com.example.attendancetracker.data.db.entities.ActionType
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
 import com.example.attendancetracker.data.repository.AttendanceLogRepository
+import com.example.attendancetracker.util.DateUtils
 import com.example.attendancetracker.util.ImageUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,8 +77,7 @@ fun TodayAttendanceScreen(context: Context, repository: AttendanceLogRepository)
 @Composable
 fun AttendanceRow(log: AttendanceLog) {
     val ctx = LocalContext.current
-    val is24 = DateFormat.is24HourFormat(ctx)
-    val time = java.text.SimpleDateFormat(if (is24) "HH:mm" else "hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+    val time = DateUtils.formatTime(ctx, log.timestamp)
 
     Row(modifier = Modifier
         .fillMaxWidth()
