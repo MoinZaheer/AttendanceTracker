@@ -1,6 +1,8 @@
+@file:Suppress("NewApi")
 package com.example.attendancetracker.ui.admin
 
-import android.content.Intent
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,17 +11,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.example.attendancetracker.AttendanceApplication
 import com.example.attendancetracker.data.db.entities.AttendanceLog
 import com.example.attendancetracker.data.export.CsvExporter
 import com.example.attendancetracker.util.DateUtils
+import com.example.attendancetracker.ui.components.RoleDropdown
+import com.example.attendancetracker.ui.components.LocalDateField
+import com.example.attendancetracker.data.db.entities.Role
+import java.time.LocalDate
 import kotlinx.coroutines.launch
-import java.io.File
-import java.text.SimpleDateFormat
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun LogsScreen() {
     val context = LocalContext.current
@@ -35,9 +39,11 @@ fun LogsScreen() {
     var selectedRange by remember { mutableStateOf("TODAY") }
     var selectedPersonId by remember { mutableStateOf<Long?>(null) }
     var selectedRole by remember { mutableStateOf<String?>(null) }
+    var fromDate by remember { mutableStateOf<LocalDate?>(null) }
+    var toDate by remember { mutableStateOf<LocalDate?>(null) }
+    var selectedAction by remember { mutableStateOf<com.example.attendancetracker.data.db.entities.ActionType?>(null) }
 
     var logs by remember { mutableStateOf<List<AttendanceLog>>(emptyList()) }
-    var lastExportPath by remember { mutableStateOf<String?>(null) }
 
     // recompute range
     fun computeRange(tag: String): Pair<Long, Long> {
@@ -66,83 +72,73 @@ fun LogsScreen() {
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            Text("Logs", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Row {
-                listOf("TODAY","7D","30D").forEach { tag ->
-                    val selected = tag == selectedRange
-                    FilterChip(selected = selected, onClick = { selectedRange = tag }, label = { Text(tag) })
-                    Spacer(Modifier.width(8.dp))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            // Person dropdown
-            var personExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(expanded = personExpanded, onExpandedChange = { personExpanded = !personExpanded }) {
-                OutlinedTextField(
-                    value = selectedPersonId?.let { id -> persons.find { it.personId == id }?.let { "${it.firstName} ${it.surName}" } } ?: "All Persons",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Person") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = personExpanded) }
-                )
-                ExposedDropdownMenu(expanded = personExpanded, onDismissRequest = { personExpanded = false }) {
-                    DropdownMenuItem(text = { Text("All Persons") }, onClick = { selectedPersonId = null; personExpanded = false })
-                    persons.forEach { p ->
-                        DropdownMenuItem(text = { Text("${p.firstName} ${p.surName}") }, onClick = { selectedPersonId = p.personId; personExpanded = false })
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        RoleDropdown(value = selectedRole?.let { Role.valueOf(it) } ?: Role.STAFF, onValueChange = {
+                            selectedRole = if (it == Role.STAFF && selectedRole == null) null else it.name
+                        }, modifier = Modifier.weight(1f), label = "Role (All)"
+                        )
+                        ActionTypeChips(selected = selectedAction, onSelected = {
+                            selectedAction = it
+                        }, modifier = Modifier.weight(1f))
                     }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            // Role dropdown
-            var roleExpanded by remember { mutableStateOf(false) }
-            val roles = com.example.attendancetracker.data.db.entities.Role.values().map { it.name }
-            ExposedDropdownMenuBox(expanded = roleExpanded, onExpandedChange = { roleExpanded = !roleExpanded }) {
-                OutlinedTextField(
-                    value = selectedRole ?: "All Roles",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Role") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleExpanded) }
-                )
-                ExposedDropdownMenu(expanded = roleExpanded, onDismissRequest = { roleExpanded = false }) {
-                    DropdownMenuItem(text = { Text("All Roles") }, onClick = { selectedRole = null; roleExpanded = false })
-                    roles.forEach { r -> DropdownMenuItem(text = { Text(r) }, onClick = { selectedRole = r; roleExpanded = false }) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        LocalDateField(value = fromDate, onValueChange = { fromDate = it }, modifier = Modifier.weight(1f), label = "From")
+                        LocalDateField(value = toDate, onValueChange = { toDate = it }, modifier = Modifier.weight(1f), label = "To")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = { selectedRange = "TODAY" }, label = { Text("Today") })
+                        AssistChip(onClick = { selectedRange = "7D" }, label = { Text("7 days") })
+                        AssistChip(onClick = { selectedRange = "30D" }, label = { Text("30 days") })
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = {
+                            selectedPersonId = null; selectedRole = null; selectedAction = null; fromDate = null; toDate = null; selectedRange = "TODAY"
+                        }) { Text("Clear filters") }
+                        Button(onClick = {
+                            scope.launch {
+                                val path = CsvExporter.exportLogsToCsv(context, logs)
+                                snackbar.showSnackbar("Exported: ${java.io.File(path).name}")
+                            }
+                        }) { Text("Export CSV") }
+                    }
+                    val countByRole = persons.groupingBy { it.role }.eachCount()
+                    Text("Showing ${logs.size} records (${countByRole.entries.joinToString { "${it.value} ${it.key.name.lowercase()}" }})")
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    scope.launch {
-                        val (start,end) = computeRange(selectedRange)
-                        val path = CsvExporter.exportLogsToCsv(context, logs)
-                        lastExportPath = path
-                        snackbar.showSnackbar("Exported: ${File(path).name}")
-                    }
-                }) { Text("Export CSV") }
-                Button(enabled = lastExportPath != null, onClick = {
-                    lastExportPath?.let { path ->
-                        val file = File(path)
-                        val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/csv"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "Share attendance CSV"))
-                    }
-                }) { Text("Share") }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Results: ${logs.size}")
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(logs, key = { it.logId }) { l ->
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Text("#${l.logId} • P${l.personId} • ${l.actionType} • ${DateUtils.formatDateTime(l.timestamp)}")
+            if (logs.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text("No records found for the selected filters")
+                }
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(logs, key = { it.logId }) { l ->
+                        val person = persons.find { it.personId == l.personId }
+                        val personLabel = person?.let { "${it.firstName} ${it.surName}" } ?: "P${l.personId}"
+                        ListItem(headlineContent = { Text(personLabel) }, supportingContent = { Text("${l.actionType} • ${DateUtils.formatDateTime(l.timestamp)}") })
+                        Divider()
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ActionTypeChips(
+    selected: com.example.attendancetracker.data.db.entities.ActionType?,
+    onSelected: (com.example.attendancetracker.data.db.entities.ActionType?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val all = listOf<com.example.attendancetracker.data.db.entities.ActionType?>(null) + com.example.attendancetracker.data.db.entities.ActionType.entries
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { a ->
+            FilterChip(
+                selected = selected == a,
+                onClick = { onSelected(a) },
+                label = { Text(a?.name ?: "All actions") }
+            )
         }
     }
 }

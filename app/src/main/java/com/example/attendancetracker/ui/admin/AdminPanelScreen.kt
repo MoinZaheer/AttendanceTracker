@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun AdminPanelScreen() {
     val selected = remember { mutableStateOf(0) }
-    val tabs = listOf("Persons", "Logs", "Settings")
+    val tabs = listOf("Persons", "Sessions", "Logs", "Settings")
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -33,8 +33,9 @@ fun AdminPanelScreen() {
         }
         when (selected.value) {
             0 -> PersonsScreen()
-            1 -> LogsScreen()
-            2 -> com.example.attendancetracker.ui.admin.SettingsScreen()
+            1 -> SessionsScreen()
+            2 -> LogsScreen()
+            3 -> com.example.attendancetracker.ui.admin.SettingsScreen()
         }
     }
 }

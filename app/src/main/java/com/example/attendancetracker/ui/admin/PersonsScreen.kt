@@ -1,22 +1,27 @@
+@file:Suppress("UnusedAssignment", "UNUSED_VALUE", "UNUSED_VARIABLE")
 package com.example.attendancetracker.ui.admin
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.example.attendancetracker.AttendanceApplication
 import com.example.attendancetracker.data.db.entities.Person
 import com.example.attendancetracker.data.db.entities.Role
 import com.example.attendancetracker.data.db.entities.Status
 import com.example.attendancetracker.util.DateUtils
-import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
+@RequiresApi(Build.VERSION_CODES.O)
+@Suppress("UNUSED_VALUE")
 @Composable
 fun PersonsScreen() {
     val app = LocalContext.current.applicationContext as AttendanceApplication
@@ -27,43 +32,133 @@ fun PersonsScreen() {
 
     var showDialog by remember { mutableStateOf(false) }
     var editingPerson by remember { mutableStateOf<Person?>(null) }
+    var pendingDelete by remember { mutableStateOf<Person?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    var stagedDeleted by remember { mutableStateOf<Person?>(null) }
+    var showUndoPinDialog by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Persons (${persons.size})", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { editingPerson = null; showDialog = true }) { Text("Add") }
-        }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(persons, key = { it.personId }) { p ->
-                PersonRow(
-                    person = p,
-                    onEdit = { editingPerson = p; showDialog = true },
-                    onDelete = { scope.launch { repo.deleteById(p.personId) } },
-                    onToggleActive = {
-                        scope.launch {
-                            val updated = p.copy(status = if (p.status == Status.ACTIVE) Status.INACTIVE else Status.ACTIVE)
-                            repo.update(updated)
+    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Persons (${persons.size})", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { editingPerson = null; showDialog = true }) { Text("Add") }
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(persons, key = { it.personId }) { p ->
+                    PersonRow(
+                        person = p,
+                        onEdit = { editingPerson = p; showDialog = true },
+                        onDelete = { pendingDelete = p },
+                        onToggleActive = {
+                            scope.launch {
+                                val updated = p.copy(status = if (p.status == Status.ACTIVE) Status.INACTIVE else Status.ACTIVE)
+                                repo.update(updated)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
     }
 
     if (showDialog) {
-        PersonEditDialog(
-            person = editingPerson,
-            onDismiss = { showDialog = false },
-            onSave = { first, sur, dobStr, role, status, pin ->
+        PersonEditorDialog(
+            initial = editingPerson,
+            onSave = { f, s, d, r, st, rawPin ->
                 scope.launch {
-                    val dob = try { LocalDate.parse(dobStr) } catch (_: Exception) { LocalDate.now() }
-                    if (person == null) {
-                        repo.insert(Person.create(firstName = first, surName = sur, dob = dob, role = role, status = status, rawPin = pin))
+                    if (editingPerson == null) {
+                        if (rawPin == null) return@launch
+                        val res = repo.createPerson(f, s, d, r, st, rawPin)
+                        if (res.isSuccess) snackbar.showSnackbar("Person saved")
+                        else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to create person")
                     } else {
-                        repo.update(Person.create(personId = person.personId, firstName = first, surName = sur, dob = dob, role = role, status = status, rawPin = pin))
+                        val res = repo.updatePersonDetails(editingPerson!!, f, s, d, r, st)
+                        if (res.isSuccess) snackbar.showSnackbar("Person updated")
+                        else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to update person")
                     }
                     showDialog = false
+                }
+            },
+            onChangePin = if (editingPerson != null) {
+                { newPin ->
+                    scope.launch {
+                        val res = repo.updatePinSafe(editingPerson!!.personId, newPin)
+                        if (res.isSuccess) snackbar.showSnackbar("PIN updated")
+                        else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to change PIN")
+                    }
+                }
+            } else null,
+            onDelete = if (editingPerson != null) {
+                {
+                    val p = editingPerson!!
+                    scope.launch {
+                        repo.deleteById(p.personId)
+                        stagedDeleted = p
+                        val result = snackbar.showSnackbar(
+                            message = "Deleted ${p.firstName} ${p.surName}",
+                            actionLabel = "Undo"
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            showUndoPinDialog = true
+                        } else {
+                            stagedDeleted = null
+                        }
+                    }
+                    showDialog = false
+                }
+            } else null,
+            onDismiss = { showDialog = false }
+        )
+    }
+
+    // Global delete confirmation remains for row delete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete Person") },
+            text = { Text("Are you sure you want to delete ${pendingDelete!!.firstName} ${pendingDelete!!.surName}? This will also remove their logs.") },
+            confirmButton = {
+                Button(onClick = {
+                    val toDelete = pendingDelete!!
+                    pendingDelete = null
+                    scope.launch {
+                        repo.deleteById(toDelete.personId)
+                        stagedDeleted = toDelete
+                        val res = snackbar.showSnackbar(
+                            message = "Deleted ${toDelete.firstName} ${toDelete.surName}",
+                            actionLabel = "Undo"
+                        )
+                        if (res == SnackbarResult.ActionPerformed) {
+                            showUndoPinDialog = true
+                        } else {
+                            stagedDeleted = null
+                        }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { OutlinedButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showUndoPinDialog && stagedDeleted != null) {
+        UndoRecreateDialog(
+            person = stagedDeleted!!,
+            onDismiss = { showUndoPinDialog = false; stagedDeleted = null },
+            onSubmit = { newPin ->
+                scope.launch {
+                    val res = repo.createPerson(
+                        firstName = stagedDeleted!!.firstName,
+                        surName = stagedDeleted!!.surName,
+                        dob = stagedDeleted!!.dob,
+                        role = stagedDeleted!!.role,
+                        status = stagedDeleted!!.status,
+                        rawPin = newPin
+                    )
+                    if (res.isSuccess) snackbar.showSnackbar("Restored ${stagedDeleted!!.firstName}")
+                    else snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "Failed to restore person")
+                    showUndoPinDialog = false
+                    stagedDeleted = null
                 }
             }
         )
@@ -75,7 +170,7 @@ private fun PersonRow(person: Person, onEdit: () -> Unit, onDelete: () -> Unit, 
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(modifier = Modifier.weight(1f)) {
             Text("${person.firstName} ${person.surName} (${person.role})")
-            Text("DOB: ${person.dob}")
+            Text("DOB: ${DateUtils.formatLocalDate(person.dob)}")
             Text("Status: ${person.status}")
         }
         Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
@@ -84,39 +179,33 @@ private fun PersonRow(person: Person, onEdit: () -> Unit, onDelete: () -> Unit, 
             Button(onClick = onToggleActive) { Text(if (person.status == Status.ACTIVE) "Deactivate" else "Activate") }
         }
     }
-    Divider()
+    HorizontalDivider()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersonEditDialog(
-    person: Person?,
-    onDismiss: () -> Unit,
-    onSave: (first: String, sur: String, dob: String, role: Role, status: Status, pin: String) -> Unit
-) {
-    var first by remember { mutableStateOf(person?.firstName ?: "") }
-    var sur by remember { mutableStateOf(person?.surName ?: "") }
-    var dob by remember { mutableStateOf(person?.dob?.toString() ?: LocalDate.now().toString()) }
-    var role by remember { mutableStateOf(person?.role ?: Role.STAFF) }
-    var status by remember { mutableStateOf(person?.status ?: Status.ACTIVE) }
-    var pin by remember { mutableStateOf("") }
+private fun UndoRecreateDialog(person: Person, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    var pin1 by rememberSaveable { mutableStateOf("") }
+    var pin2 by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(onClick = { onSave(first, sur, dob, role, status, pin) }) { Text("Save") }
+            Button(onClick = {
+                error = null
+                if (pin1.length != 4 || pin1.any { !it.isDigit() }) { error = "PIN must be 4 digits"; return@Button }
+                if (pin1 != pin2) { error = "PINs do not match"; return@Button }
+                onSubmit(pin1)
+            }) { Text("Restore") }
         },
-        dismissButton = { Button(onClick = onDismiss) { Text("Cancel") } },
-        title = { Text(if (person == null) "Add Person" else "Edit Person") },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Restore ${person.firstName}") },
         text = {
-            Column {
-                OutlinedTextField(value = first, onValueChange = { first = it }, label = { Text("First Name") })
-                OutlinedTextField(value = sur, onValueChange = { sur = it }, label = { Text("Surname") })
-                OutlinedTextField(value = dob, onValueChange = { dob = it }, label = { Text("DOB (yyyy-MM-dd)") })
-                // Role selection simple buttons
-                Row { Role.values().forEach { r -> Button(onClick = { role = r }) { Text(r.name) } } }
-                Row { Status.values().forEach { s -> Button(onClick = { status = s }) { Text(s.name) } } }
-                OutlinedTextField(value = pin, onValueChange = { pin = it }, label = { Text("PIN (4 digits)") })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Enter a new 4-digit PIN to restore this person.")
+                OutlinedTextField(value = pin1, onValueChange = { v -> pin1 = v.filter { it.isDigit() }.take(4) }, label = { Text("New PIN") }, singleLine = true)
+                OutlinedTextField(value = pin2, onValueChange = { v -> pin2 = v.filter { it.isDigit() }.take(4) }, label = { Text("Confirm PIN") }, singleLine = true)
+                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
             }
         }
     )

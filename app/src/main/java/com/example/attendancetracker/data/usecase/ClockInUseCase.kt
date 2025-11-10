@@ -26,14 +26,18 @@ class ClockInUseCase(
         private const val TAG = "ClockInUseCase"
     }
 
-    // New: validate PIN without side-effects
+    // New: validate PIN with legacy fallback
     suspend fun isValidPin(rawPin: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            val pinHash = Person.hashPin(rawPin)
-            personRepository.getPersonByPinHash(pinHash) != null
-        } catch (_: Throwable) {
-            false
-        }
+            val all = personRepository.observeAllPersons() // Flow; we need one-shot; choose direct hash lookup both ways
+            val pinHashPeppered = Person.hashPin(rawPin)
+            val personPeppered = personRepository.getPersonByPinHash(pinHashPeppered)
+            if (personPeppered != null) return@withContext true
+            // Try legacy hash only if not found (this requires scanning persons; simpler approach is replicate legacy hash and search)
+            val legacyHash = Person.legacyHash(rawPin)
+            val legacyMatch = personRepository.getPersonByPinHash(legacyHash)
+            legacyMatch != null
+        } catch (_: Throwable) { false }
     }
 
     /**
@@ -49,15 +53,21 @@ class ClockInUseCase(
     ): ClockResult = withContext(Dispatchers.IO) {
         try {
             Log.d(TAG, "processPin called for rawPin='$rawPin' desiredAction=$desiredAction photoPath='$photoPath' sessionId=$sessionId")
-            val pinHash = Person.hashPin(rawPin)
-            Log.d(TAG, "Computed pinHash=$pinHash")
-            val person = personRepository.getPersonByPinHash(pinHash)
+            val pepperedHash = Person.hashPin(rawPin)
+            val person = personRepository.getPersonByPinHash(pepperedHash)
                 ?: run {
-                    Log.d(TAG, "Person not found for pinHash")
-                    return@withContext ClockResult.PersonNotFound
+                    val legacyHash = Person.legacyHash(rawPin)
+                    val legacyPerson = personRepository.getPersonByPinHash(legacyHash)
+                    if (legacyPerson != null) {
+                        Log.d(TAG, "Legacy PIN match for personId=${legacyPerson.personId}. Consider upgrading.")
+                        legacyPerson
+                    } else {
+                        Log.d(TAG, "Person not found for supplied PIN")
+                        return@withContext ClockResult.PersonNotFound
+                    }
                 }
 
-            Log.d(TAG, "Found person: id=${person.personId} name=${person.firstName} ${person.surName}")
+            Log.d(TAG, "Found person: id=${person.personId} name=${person.firstName} ${person.surName} peppered=${person.peppered}")
 
             val latest = attendanceLogRepository.getLatestLogForPerson(person.personId)
             Log.d(TAG, "Latest log for person=${person.personId} is $latest")
@@ -66,7 +76,6 @@ class ClockInUseCase(
                 if (latest?.actionType == ActionType.CHECK_IN) ActionType.CHECK_OUT else ActionType.CHECK_IN
             }
 
-            // Enforce when user explicitly chose an action
             if (desiredAction != null) {
                 when (desiredAction) {
                     ActionType.CHECK_IN -> {
@@ -82,7 +91,7 @@ class ClockInUseCase(
                             return@withContext ClockResult.Failure("Already clocked out!")
                         }
                     }
-                    else -> { /* no-op for future actions */ }
+                    else -> { /* future */ }
                 }
             }
 

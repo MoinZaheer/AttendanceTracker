@@ -1,13 +1,9 @@
 package com.example.attendancetracker.data.db.entities
 
+import java.security.MessageDigest
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
-import androidx.room.TypeConverter
-import androidx.room.TypeConverters
-import java.security.MessageDigest
+import androidx.room.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -21,16 +17,26 @@ data class Person(
     val dob: LocalDate,
     val role: Role,
     val status: Status = Status.ACTIVE,
-    val pinHash: String
+    val pinHash: String,
+    // New flag to indicate the pinHash uses pepper (future migration target)
+    val peppered: Boolean = false
 ) {
     companion object {
+        private const val PEPPER = "@AttTrack#2025!" // static server-side style secret; move to secure storage for production
         @RequiresApi(Build.VERSION_CODES.O)
         private val formatter: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
-        fun hashPin(pin: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray())
-            return digest.joinToString("") { "%02x".format(it) }
-        }
+        private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
+        private fun toHex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+
+        // Legacy unsalted/unquepeppered hash (kept for backward compatibility)
+        fun legacyHash(pin: String): String = toHex(sha256(pin.toByteArray()))
+
+        // New peppered hash (no per-user salt yet, but stronger than legacy)
+        fun pepperedHash(pin: String): String = toHex(sha256((pin + PEPPER).toByteArray()))
+
+        // Current hashing strategy (peppered)
+        fun hashPin(pin: String): String = pepperedHash(pin)
 
         fun create(
             personId: Long = 0L,
@@ -39,17 +45,27 @@ data class Person(
             dob: LocalDate,
             role: Role,
             status: Status = Status.ACTIVE,
-            rawPin: String
+            rawPin: String,
+            usePepper: Boolean = true
         ): Person {
+            val sanitizedFirst = firstName.trim()
+            val sanitizedSur = surName.trim()
+            val hash = if (usePepper) pepperedHash(rawPin) else legacyHash(rawPin)
             return Person(
                 personId = personId,
-                firstName = firstName.trim(),
-                surName = surName.trim(),
+                firstName = sanitizedFirst,
+                surName = sanitizedSur,
                 dob = dob,
                 role = role,
                 status = status,
-                pinHash = hashPin(rawPin)
+                pinHash = hash,
+                peppered = usePepper
             )
+        }
+
+        // Verify a raw PIN against stored hash, supporting legacy records
+        fun verifyPin(rawPin: String, storedHash: String, peppered: Boolean): Boolean {
+            return if (peppered) pepperedHash(rawPin) == storedHash else legacyHash(rawPin) == storedHash
         }
     }
 }
@@ -57,7 +73,8 @@ data class Person(
 enum class Role {
     STAFF,
     SERVICE_USER,
-    OTHER
+    FACILITATOR,
+    VISITOR
 }
 
 enum class Status {
@@ -85,7 +102,13 @@ object Converters {
 
     @TypeConverter
     @JvmStatic
-    fun stringToRole(value: String?): Role? = value?.let { Role.valueOf(it) }
+    fun stringToRole(value: String?): Role? {
+        if (value == null) return null
+        return when (value.uppercase()) {
+            "OTHER" -> Role.FACILITATOR // legacy mapping
+            else -> try { Role.valueOf(value.uppercase()) } catch (_: Throwable) { Role.STAFF }
+        }
+    }
 
     @TypeConverter
     @JvmStatic

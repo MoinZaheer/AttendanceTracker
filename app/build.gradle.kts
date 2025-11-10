@@ -36,6 +36,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        // Enable Java 8+ API desugaring (java.time on API < 26)
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
         jvmTarget = "11"
@@ -50,6 +52,10 @@ android {
 }
 
 dependencies {
+
+    implementation(libs.androidx.compose.runtime.saveable)
+    // Desugaring for java.time
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     // Room
     implementation("androidx.room:room-runtime:2.8.2")
